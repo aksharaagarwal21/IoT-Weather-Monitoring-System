@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="IoT-based Real-Time Weather Monitoring System with Data Aggregation Algorithms and Interactive Visualizations">
+    <title>WeatherSense IoT — Real-Time Monitoring Dashboard</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+</head>
+<body>
+
+<div class="app-wrapper">
+    <!-- ═══ SIDEBAR ═══ -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-brand">
+                <div class="brand-icon">🌦️</div>
+                <div class="brand-text">
+                    <h1>WeatherSense</h1>
+                    <span>IoT Monitoring Platform</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="connection-status">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="connectionLabel">Connected — Live</span>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Overview</div>
+            <div class="nav-item active" data-section="dashboard" onclick="switchSection('dashboard')">
+                <span class="nav-icon">📊</span> Dashboard
+            </div>
+            <div class="nav-item" data-section="charts" onclick="switchSection('charts')">
+                <span class="nav-icon">📈</span> Live Charts
+            </div>
+
+            <div class="nav-section-label">Analytics</div>
+            <div class="nav-item" data-section="aggregation" onclick="switchSection('aggregation')">
+                <span class="nav-icon">🧮</span> Data Aggregation
+            </div>
+            <div class="nav-item" data-section="statistics" onclick="switchSection('statistics')">
+                <span class="nav-icon">📉</span> Statistics
+            </div>
+
+            <div class="nav-section-label">Monitor</div>
+            <div class="nav-item" data-section="alerts" onclick="switchSection('alerts')">
+                <span class="nav-icon">⚠️</span> Alerts
+                <span class="badge" id="alertBadge" style="display:none;">0</span>
+            </div>
+            <div class="nav-item" data-section="forecast" onclick="switchSection('forecast')">
+                <span class="nav-icon">🌤️</span> Forecast
+            </div>
+
+            <div class="nav-section-label">System</div>
+            <div class="nav-item" data-section="sensors" onclick="switchSection('sensors')">
+                <span class="nav-icon">📡</span> Sensor Management
+            </div>
+            <div class="nav-item" data-section="settings" onclick="switchSection('settings')">
+                <span class="nav-icon">⚙️</span> Settings
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div>Data Stream</div>
+            <div class="stream-controls">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="streamToggle" checked onchange="toggleStream()">
+                    <span class="toggle-slider"></span>
+                </label>
+                <span id="streamLabel">Streaming Active</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ═══ MAIN CONTENT ═══ -->
+    <main class="main-content">
+        <!-- Header -->
+        <header class="top-header">
+            <div class="header-left">
+                <button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+                <div>
+                    <h2 id="pageTitle">Dashboard</h2>
+                    <div class="subtitle" id="pageSubtitle">Real-time sensor overview</div>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="current-time" id="currentTime">--:--:--</div>
+                <button class="header-btn" onclick="refreshData()" title="Refresh Data">🔄</button>
+                <button class="header-btn" style="position:relative" onclick="switchSection('alerts')" title="Alerts" id="alertHeaderBtn">
+                    🔔
+                </button>
+            </div>
+        </header>
+
+        <!-- Page Content -->
+        <div class="page-content">
+
+            <!-- ═══ DASHBOARD SECTION ═══ -->
+            <div class="section active" id="section-dashboard">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">📊</span> Sensor Overview</div>
+                    <div style="font-size:0.78rem; color:var(--text-muted)">
+                        <span id="totalSensors">0</span> sensors active •
+                        <span id="totalReadings">0</span> readings collected
+                    </div>
+                </div>
+                <div class="sensor-grid" id="sensorGrid">
+                    <!-- Sensor cards injected by JS -->
+                </div>
+
+                <div class="section-header" style="margin-top:12px;">
+                    <div class="section-title"><span class="icon">📈</span> Quick Trends</div>
+                </div>
+                <div class="charts-grid">
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">Temperature (All Sensors)</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="dashTempChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">Humidity (All Sensors)</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="dashHumChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══ CHARTS SECTION ═══ -->
+            <div class="section" id="section-charts">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">📈</span> Live Data Charts</div>
+                    <div class="agg-controls" style="margin-bottom:0;">
+                        <div class="control-group">
+                            <label>Sensor</label>
+                            <select id="chartSensorSelect" onchange="updateChartSensor()">
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="charts-grid">
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">🌡️ Temperature</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="tempChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">💧 Humidity</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="humChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">🌬️ Wind Speed</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="windChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">📊 Atmospheric Pressure</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="pressureChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">🌧️ Rainfall</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="rainChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-container no-hover">
+                        <div class="chart-title">☀️ UV Index & AQI</div>
+                        <div class="chart-canvas-wrapper">
+                            <canvas id="uvAqiChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══ AGGREGATION SECTION ═══ -->
+            <div class="section" id="section-aggregation">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">🧮</span> Data Aggregation Algorithms</div>
+                </div>
+
+                <div class="glass-card no-hover" style="margin-bottom:20px;">
+                    <div class="agg-controls">
+                        <div class="control-group">
+                            <label>Sensor</label>
+                            <select id="aggSensorSelect"></select>
+                        </div>
+                        <div class="control-group">
+                            <label>Metric</label>
+                            <select id="aggMetricSelect">
+                                <option value="temperature">Temperature</option>
+                                <option value="humidity">Humidity</option>
+                                <option value="pressure">Pressure</option>
+                                <option value="wind_speed">Wind Speed</option>
+                                <option value="rainfall">Rainfall</option>
+                                <option value="uv_index">UV Index</option>
+                                <option value="aqi">AQI</option>
+                            </select>
+                        </div>
+                        <div class="control-group">
+                            <label>Window Size</label>
+                            <input type="number" id="aggWindow" value="10" min="3" max="50">
+                        </div>
+                        <div class="control-group">
+                            <label>EMA Alpha (α)</label>
+                            <input type="number" id="aggAlpha" value="0.3" min="0.05" max="0.95" step="0.05">
+                        </div>
+                        <div class="control-group" style="justify-content:flex-end;">
+                            <label>&nbsp;</label>
+                            <button class="btn btn-primary" onclick="runAggregation()">⚡ Run Comparison</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="agg-results-grid" id="aggResultsGrid">
+                    <!-- Algorithm comparison cards injected by JS -->
+                </div>
+
+                <div class="charts-grid">
+                    <div class="glass-card chart-container no-hover" style="grid-column: 1 / -1;">
+                        <div class="chart-title">Algorithm Comparison Chart</div>
+                        <div class="chart-canvas-wrapper" style="height:340px;">
+                            <canvas id="aggCompareChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card no-hover" style="margin-top:20px;">
+                    <h3 style="font-size:0.95rem; margin-bottom:14px; color:var(--text-bright);">📖 Algorithm Reference</h3>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="metric-item">
+                            <div class="metric-label" style="color:var(--accent-cyan);">Simple Moving Average (SMA)</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">SMA = (1/n) × Σ(xᵢ). Averages the last n readings. Good for removing short-term noise.</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label" style="color:var(--accent-purple);">Exponential Moving Average (EMA)</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">EMAₜ = α × xₜ + (1-α) × EMAₜ₋₁. Exponentially decreasing weight on older data. More responsive to changes.</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label" style="color:var(--accent-green);">Weighted Moving Average (WMA)</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">WMA = Σ(wᵢ × xᵢ) / Σ(wᵢ). Linear weights favor recent data, balancing trend-tracking and smoothing.</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label" style="color:var(--accent-yellow);">Median Filter</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">Returns the median of the window. Extremely robust against outlier spikes and sensor noise.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══ STATISTICS SECTION ═══ -->
+            <div class="section" id="section-statistics">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">📉</span> Statistical Analysis</div>
+                    <div class="agg-controls" style="margin-bottom:0;">
+                        <div class="control-group">
+                            <label>Sensor</label>
+                            <select id="statsSensorSelect" onchange="loadStatistics()"></select>
+                        </div>
+                    </div>
+                </div>
+                <div class="stats-grid" id="statsGrid">
+                    <!-- Stats injected by JS -->
+                </div>
+                <div class="charts-grid" style="margin-top:20px;">
+                    <div class="glass-card chart-container no-hover" style="grid-column: 1 / -1;">
+                        <div class="chart-title">Metric Radar Chart</div>
+                        <div class="chart-canvas-wrapper" style="height:350px;">
+                            <canvas id="radarChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══ ALERTS SECTION ═══ -->
+            <div class="section" id="section-alerts">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">⚠️</span> Weather Alerts</div>
+                    <button class="btn btn-secondary" onclick="loadAlerts()">🔄 Refresh</button>
+                </div>
+
+                <div class="alert-summary-row" id="alertSummary">
+                    <div class="glass-card alert-stat">
+                        <div class="stat-num total" id="alertTotalCount">0</div>
+                        <div class="stat-label">Total Active</div>
+                    </div>
+                    <div class="glass-card alert-stat">
+                        <div class="stat-num critical" id="alertCriticalCount">0</div>
+                        <div class="stat-label">Critical</div>
+                    </div>
+                    <div class="glass-card alert-stat">
+                        <div class="stat-num warning" id="alertWarningCount">0</div>
+                        <div class="stat-label">Warning</div>
+                    </div>
+                    <div class="glass-card alert-stat">
+                        <div class="stat-num info" id="alertHistoryCount">0</div>
+                        <div class="stat-label">Historical</div>
+                    </div>
+                </div>
+
+                <div class="glass-card no-hover">
+                    <h3 style="font-size:0.95rem; margin-bottom:14px; color:var(--text-bright);">Active Alerts</h3>
+                    <div class="alert-list" id="alertList">
+                        <div class="empty-state">
+                            <div class="empty-icon">✅</div>
+                            <div class="empty-text">No active alerts — all stations operating normally</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══ FORECAST SECTION ═══ -->
+            <div class="section" id="section-forecast">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">🌤️</span> 7-Day Forecast</div>
+                    <div class="agg-controls" style="margin-bottom:0;">
+                        <div class="control-group">
+                            <label>Station</label>
+                            <select id="forecastSensorSelect" onchange="loadForecast()"></select>
+                        </div>
+                    </div>
+                </div>
+                <div class="forecast-grid" id="forecastGrid">
+                    <!-- Forecast cards injected by JS -->
+                </div>
+                <div class="charts-grid">
+                    <div class="glass-card chart-container no-hover" style="grid-column: 1 / -1;">
+                        <div class="chart-title">Forecast Temperature Trend</div>
+                        <div class="chart-canvas-wrapper" style="height:300px;">
+                            <canvas id="forecastChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══ SENSORS SECTION ═══ -->
+            <div class="section" id="section-sensors">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">📡</span> Sensor Management</div>
+                    <button class="btn btn-secondary" onclick="loadSensorManagement()">🔄 Refresh</button>
+                </div>
+                <div class="glass-card no-hover">
+                    <table class="sensor-table" id="sensorTable">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Station Name</th>
+                                <th>Location</th>
+                                <th>Elevation</th>
+                                <th>Status</th>
+                                <th>Readings</th>
+                                <th>Battery</th>
+                                <th>Signal</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sensorTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ═══ SETTINGS SECTION ═══ -->
+            <div class="section" id="section-settings">
+                <div class="section-header">
+                    <div class="section-title"><span class="icon">⚙️</span> System Settings</div>
+                </div>
+                <div class="glass-card no-hover" style="max-width:600px;">
+                    <h3 style="font-size:0.95rem; margin-bottom:18px; color:var(--text-bright);">Stream Configuration</h3>
+                    <div class="control-group" style="margin-bottom:16px;">
+                        <label>Update Interval (seconds)</label>
+                        <input type="number" id="intervalInput" value="2" min="1" max="30" style="max-width:120px;">
+                    </div>
+                    <button class="btn btn-primary" onclick="setInterval_()">💾 Save Interval</button>
+
+                    <h3 style="font-size:0.95rem; margin:28px 0 18px; color:var(--text-bright);">Data Export</h3>
+                    <div class="control-group" style="margin-bottom:16px;">
+                        <label>Select Sensor</label>
+                        <select id="exportSensorSelect"></select>
+                    </div>
+                    <button class="btn btn-primary" onclick="exportCSV()">📦 Export as CSV</button>
+
+                    <h3 style="font-size:0.95rem; margin:28px 0 18px; color:var(--text-bright);">System Info</h3>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div class="metric-item">
+                            <div class="metric-label">Platform</div>
+                            <div style="font-size:0.88rem;">WeatherSense IoT v2.0</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">Backend</div>
+                            <div style="font-size:0.88rem;">Flask + SocketIO</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">Sensors</div>
+                            <div style="font-size:0.88rem;" id="settingsSensorCount">6 Stations</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">Aggregation</div>
+                            <div style="font-size:0.88rem;">SMA, EMA, WMA, Median</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
